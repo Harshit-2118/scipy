@@ -546,8 +546,8 @@ def _minimize_slsqp(func, x0, args=(), jac=None, bounds=None,
             g = sf.grad(x)
             _eval_con_normals(C, x, cons, m, meq)
 
-        if state_dict['iter'] > iter_prev:
-            # call callback if major iteration has incremented
+        if state_dict['mode'] != 1 and state_dict['iter'] > iter_prev:
+            # Report once the line search has finished, not at a trial point.
             if callback is not None:
                 intermediate_result = OptimizeResult(
                     x=np.copy(x),
@@ -561,11 +561,11 @@ def _minimize_slsqp(func, x0, args=(), jac=None, bounds=None,
                 print(f"{state_dict['iter']:5d} {sf.nfev:5d} "
                       f"{fx:16.6E} {lanorm(g):16.6E}")
 
+            iter_prev = state_dict['iter']
+
         # If exit mode is not -1 or 1, slsqp has completed
         if abs(state_dict['mode']) != 1:
             break
-
-        iter_prev = state_dict['iter']
 
     # Optimization loop complete. Print status if requested
     if iprint >= 1:
