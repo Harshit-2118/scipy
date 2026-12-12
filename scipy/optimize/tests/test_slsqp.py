@@ -3,6 +3,7 @@ Unit test for SLSQP optimization.
 """
 from numpy.testing import (assert_, assert_array_almost_equal,
                            assert_allclose, assert_equal)
+import pytest
 from pytest import raises as assert_raises
 import numpy as np
 
@@ -672,3 +673,50 @@ def test_slsqp_segfault_wrong_workspace_computation():
 
     efficient_metric(x, target)
 
+
+
+@pytest.mark.parametrize('analytic_jac', [False, True])
+@pytest.mark.parametrize('modern_callback', [False, True])
+@pytest.mark.parametrize('maxiter', [1, 100])
+def test_callback_reports_accepted_iterates(analytic_jac, modern_callback, maxiter):
+    x0 = np.array([(100 / 8) ** (1 / 7)])
+    def fun(x):
+        return x[0] ** 8
+    seen = []
+    def old_callback(x):
+        seen.append((x.copy(), fun(x)))
+    def new_callback(intermediate_result):
+        assert_allclose(intermediate_result.fun, fun(intermediate_result.x))
+        seen.append((intermediate_result.x.copy(), intermediate_result.fun))
+    def jac(x):
+        return np.array([8 * x[0] ** 7])
+
+    result = minimize(fun, x0, method='SLSQP',
+                      jac=jac if analytic_jac else None,
+                      callback=new_callback if modern_callback else old_callback,
+                      options={'maxiter': maxiter})
+    values = np.array([fun(x0), *[value for _, value in seen]])
+    assert np.all(np.diff(values) <= 0)
+    assert len(seen) == result.nit
+    assert_allclose(seen[-1][0], result.x)
+
+
+def test_progress_prints_accepted_objective(capsys):
+    x0 = np.array([(100 / 8) ** (1 / 7)])
+    minimize(lambda x: x[0] ** 8, x0, method='SLSQP',
+             options={'disp': True, 'iprint': 2, 'maxiter': 1})
+    lines = capsys.readouterr().out.splitlines()
+    first_row = lines[1].split()
+    assert float(first_row[2]) <= x0[0] ** 8
+
+
+def test_callback_stop_returns_accepted_point():
+    x0 = np.array([(100 / 8) ** (1 / 7)])
+    seen = []
+    def callback(intermediate_result):
+        seen.append(intermediate_result.x.copy())
+        raise StopIteration
+    result = minimize(lambda x: x[0] ** 8, x0, method='SLSQP', callback=callback)
+    assert len(seen) == 1
+    assert result.fun <= x0[0] ** 8
+    assert_allclose(result.x, seen[0])
