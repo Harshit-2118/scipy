@@ -15,6 +15,18 @@ skip_xp_backends = pytest.mark.skip_xp_backends
 
 @make_xp_test_case(stats.entropy)
 class TestEntropy:
+    def test_float16_normalization(self, xp):
+        if not hasattr(xp, 'float16'):
+            pytest.skip("backend does not support float16")
+        pk = xp.ones(70_000, dtype=xp.float16)
+        qk = xp.concat((xp.ones(35_000, dtype=xp.float16),
+                        xp.full((35_000,), 2, dtype=xp.float16)))
+        xp_assert_close(stats.entropy(pk),
+                        xp.asarray(math.log(70_000), dtype=xp.float32))
+        xp_assert_close(stats.entropy(pk, qk),
+                        xp.asarray(math.log(3 / math.sqrt(8)), dtype=xp.float32),
+                        atol=1e-6)
+
     def test_entropy_positive(self, xp):
         # See ticket #497
         pk = xp.asarray([0.5, 0.2, 0.3])

@@ -143,6 +143,12 @@ def entropy(pk: np.typing.ArrayLike,
 
     xp = array_namespace(pk, qk)
     pk, qk = xp_promote(pk, qk, broadcast=True, xp=xp)
+    # Normalize in at least single precision: summing float16 weights can
+    # overflow even when each individual weight is finite.
+    if pk.dtype == getattr(xp, 'float16', None):
+        pk = xp.astype(pk, xp.float32)
+        if qk is not None:
+            qk = xp.astype(qk, xp.float32)
 
     with np.errstate(invalid='ignore'):
         if qk is not None:
